@@ -44,6 +44,9 @@ export function makeCape(scene, ch, { color = 0xff9b90, length = 1.16 } = {}) {
   const tmp = new THREE.Vector3();
   const d = new THREE.Vector3();
   const acc = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  const rel = new THREE.Vector3();
+  const windV = new THREE.Vector3();
   const hip = new THREE.Vector3();
   const chest = new THREE.Vector3();
   const L1 = new THREE.Vector3();
@@ -73,21 +76,36 @@ export function makeCape(scene, ch, { color = 0xff9b90, length = 1.16 } = {}) {
     bodyForward();
     ch.pos('Hips', hip);
     ch.pos('Spine02', chest);
-    for (let i = 0; i < N; i++) {
+    // Vent (rafales qui se propagent le long du tissu).
+    const gx = Math.sin(time * 1.3) * 0.6 + Math.sin(time * 3.7 + 1) * 0.3;
+    windV.set((0.35 + gx * 0.5) * wind, 0, (0.25 + Math.sin(time * 0.9) * 0.3) * wind);
+    for (let i = COLS; i < N; i++) {
       const p = pts[i];
       const o = prev[i];
-      if (i < COLS) {
-        p.copy(pinned[i]).applyMatrix4(anchor.matrixWorld);
-        o.copy(p);
-        continue;
+      const r = (i / COLS) | 0;
+      const c = i % COLS;
+      d.subVectors(p, o);
+      // Normale locale du tissu (voisins), pour la portance : le tissu
+      // se gonfle et ondule quand l'air le frappe de face.
+      tmp.subVectors(pts[i + (c < COLS - 1 ? 1 : 0)], pts[i - (c > 0 ? 1 : 0)]);
+      nrm.subVectors(pts[Math.min(i + COLS, N - 1 - (COLS - 1 - c))], pts[i - COLS]);
+      nrm.cross(tmp);
+      const nl = nrm.length();
+      acc.set(0, -9.8, 0);
+      if (nl > 1e-6) {
+        nrm.divideScalar(nl);
+        const flutter = Math.sin(time * 6.5 - r * 0.9 + c * 0.6) * 0.6 + Math.sin(time * 11 - r * 1.7) * 0.25;
+        rel.copy(windV).multiplyScalar(1 + flutter * 0.6).addScaledVector(d, -60);
+        acc.addScaledVector(nrm, nrm.dot(rel) * 2.6);
       }
-      d.subVectors(p, o).multiplyScalar(0.965);
       o.copy(p);
-      const gust = (Math.sin(time * 2.1 + (i % COLS) * 0.7 + p.y * 3) * 0.9 + Math.sin(time * 5 + p.y * 6) * 0.4) * wind;
-      acc.set(0.5 * wind + gust * 0.5, -9.8, 0.2 * wind + gust * 0.6);
-      p.add(d).addScaledVector(acc, dt * dt);
+      p.addScaledVector(d, 0.985).addScaledVector(acc, dt * dt);
     }
-    for (let it = 0; it < 4; it++) {
+    for (let i = 0; i < COLS; i++) {
+      pts[i].copy(pinned[i]).applyMatrix4(anchor.matrixWorld);
+      prev[i].copy(pts[i]);
+    }
+    for (let it = 0; it < 3; it++) {
       for (const [a, b, rest] of links) {
         d.subVectors(pts[b], pts[a]);
         const len = d.length() || 1e-5;

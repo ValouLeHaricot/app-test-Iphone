@@ -15,6 +15,7 @@ h1,h2,h3{font-family:"Grenze Gotisch",Grenze,serif;font-weight:700;line-height:.
 #load b{font:700 54px/1 "Grenze Gotisch",serif;color:var(--bone)}#load .bar{width:56%}
 #title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 40px);z-index:5}
 #title h1{font-size:clamp(64px,21vw,92px);margin-top:4vh;text-shadow:0 4px 30px #000}
+#title .credits{font-size:11px;color:var(--ash);opacity:.6;max-width:30em;margin-top:6px}
 #title p{max-width:19em;text-shadow:0 1px 8px #000;margin:0 auto}
 #title>div{display:flex;flex-direction:column;align-items:center;gap:6px}
 .go{min-height:58px;padding:0 44px;background:linear-gradient(#a3170f,#5d0906);clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,14px 100%,0 50%);font-size:23px;margin-top:14px}

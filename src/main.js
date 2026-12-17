@@ -154,6 +154,8 @@ async function warmUp() {
   placeHero(V(0, 0, 4), 0);
   fx.emit(V(0, 1, 4), 10, 'spark');
   fx.emit(V(0, 1, 4), 10, 'blood');
+  fx.hit(V(0, 1, 4), 'flesh', 1.5);
+  fx.hit(V(0, 1, 4), 'metal', 1.5);
   engine.shot(V(0, 3, 9), V(0, 1, 3), 44, 5);
   engine.snapCamera();
   try {
@@ -741,6 +743,7 @@ if (TEST) {
     redress();
   };
   // Aide aux tests : aller directement dans une salle d’un étage donné.
+  G.sfx = sfx;
   G.goto = async (floorIndex, type, seed = 7, pack = null) => {
     ui.closePanel();
     ui.show('title', false);

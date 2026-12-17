@@ -295,7 +295,74 @@ export function makeSockets(ch, { fist = true, shield = true, headUp = 0.02, axi
   sockets.head = new THREE.Object3D();
   ch.attach('Head', sockets.head, top.add(V(0, headUp, 0)), new THREE.Quaternion());
   ch.sockets = sockets;
+  ch.post = makeWeaponAim(ch);
   return sockets;
+}
+
+// Tenue de l’arme : les animations ont été faites mains vides, le poignet y
+// tourne n’importe comment. On réoriente la main (et donc l’arme) vers une
+// direction qui dépend de ce que fait le personnage, avec un léger retard
+// pour donner du poids à la lame.
+const GUARD = new Set(['idle', 'block', 'parry']);
+const CARRY = new Set(['stand', 'walk', 'run']);
+const SWING = new Set(['attack', 'slashr', 'upper', 'thrust', 'finish', 'spin', 'slam', 'combo', 'sweep', 'charge', 'reap', 'leap']);
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _q1 = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _Y = new THREE.Vector3(0, 1, 0);
+function makeWeaponAim(ch) {
+  const hand = ch.bone('RightHand');
+  const arm = ch.bone('RightArm');
+  const sock = ch.sockets.hand;
+  const D = new THREE.Vector3();
+  const goal = new THREE.Vector3();
+  const F = new THREE.Vector3();
+  const out = new THREE.Vector3();
+  let ready = false;
+  return (dt) => {
+    ch.root.updateMatrixWorld(true);
+    const cur = sock.getWorldQuaternion(_q1);
+    const dCur = _a.copy(_Y).applyQuaternion(cur);
+    F.set(0, 0, 1).applyQuaternion(ch.root.quaternion);
+    hand.getWorldPosition(_b);
+    arm.getWorldPosition(_c);
+    out.subVectors(_b, ch.root.position).setY(0);
+    out.addScaledVector(F, -out.dot(F));
+    if (out.lengthSq() > 1e-6) out.normalize();
+    // Mélange des cibles selon le poids de chaque clip joué.
+    goal.set(0, 0, 0);
+    let wSwing = 0;
+    for (const k in ch.w) {
+      const w = ch.w[k];
+      if (w < 0.01) continue;
+      if (GUARD.has(k)) goal.addScaledVector(_b.set(0, 0.8, 0).addScaledVector(F, 0.62).addScaledVector(out, 0.18).normalize(), w * 0.8).addScaledVector(dCur, w * 0.2);
+      else if (CARRY.has(k)) goal.addScaledVector(_b.set(0, -0.55, 0).addScaledVector(F, 0.8).addScaledVector(out, 0.3).normalize(), w * 0.85).addScaledVector(dCur, w * 0.15);
+      else if (SWING.has(k)) {
+        // La lame prolonge le bras, un peu relevée.
+        hand.getWorldPosition(_b).sub(_c).normalize();
+        _b.y += 0.3;
+        _b.addScaledVector(F, 0.25).normalize();
+        goal.addScaledVector(_b, w * 0.7).addScaledVector(dCur, w * 0.3);
+        wSwing += w;
+      } else goal.addScaledVector(dCur, w);
+    }
+    if (goal.lengthSq() < 1e-6) goal.copy(dCur);
+    goal.normalize();
+    if (!ready || dt <= 0) D.copy(goal), (ready = true);
+    else D.lerp(goal, Math.min(1, dt * (12 + wSwing * 16))).normalize();
+    // Rotation à appliquer, limitée pour ne pas tordre le poignet à l’excès.
+    const ang = Math.min(dCur.angleTo(D), 1.9);
+    if (ang < 1e-3) return;
+    _c.crossVectors(dCur, D).normalize();
+    _q2.setFromAxisAngle(_c, ang);
+    hand.parent.getWorldQuaternion(_q1);
+    // main.local = P⁻¹ · Δ · P · main.local
+    const P = _q1;
+    const delta = new THREE.Quaternion().copy(P).invert().multiply(_q2).multiply(P);
+    hand.quaternion.premultiply(delta);
+  };
 }
 
 function clear(o) {

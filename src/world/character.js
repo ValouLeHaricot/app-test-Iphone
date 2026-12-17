@@ -181,6 +181,7 @@ export async function loadCharacter(scene, name, opt = {}) {
   };
   ch.w[ch.cur] = 1;
 
+  const ease = (x) => x * x * (3 - 2 * x);
   const mixUpdate = (dt) => {
     let total = 0;
     for (const k in act) {
@@ -189,7 +190,10 @@ export async function loadCharacter(scene, name, opt = {}) {
       ch.w[k] = ch.fadeT ? clamp(ch.w[k] + (Math.sign(target - ch.w[k]) * dt) / ch.fadeT) : target;
       total += ch.w[k];
     }
-    for (const k in act) act[k].setEffectiveWeight(ch.w[k] / (total || 1));
+    // Fondu adouci (smoothstep) : départ et arrivée sans cassure.
+    let tot = 0;
+    for (const k in act) tot += ease(ch.w[k]);
+    for (const k in act) act[k].setEffectiveWeight(ease(ch.w[k]) / (tot || 1));
     mixer.update(dt);
   };
 
@@ -205,6 +209,18 @@ export async function loadCharacter(scene, name, opt = {}) {
   const axis = V();
   const up = V(0, 1, 0);
   let phase = Math.random() * 9;
+  let lastPos = null;
+  let lastYaw = root.rotation.y;
+  const lastVel = V();
+  const mv = V();
+  const acc = V();
+  const loc = V();
+  const angDelta = (a, b) => {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
   let ticT = 1;
   let ticTarget = 0;
   let tic = 0;
@@ -233,6 +249,23 @@ export async function loadCharacter(scene, name, opt = {}) {
       const s = Math.min(t, 0.008);
       vel.addScaledVector(off, -170 * s).multiplyScalar(Math.exp(-13 * s));
       off.addScaledVector(vel, s);
+    }
+    // Inertie : le buste traîne derrière les accélérations et les virages.
+    if (dt > 0) {
+      const yaw = root.rotation.y;
+      if (lastPos) {
+        mv.subVectors(root.position, lastPos).divideScalar(dt);
+        acc.subVectors(mv, lastVel).divideScalar(dt).clampLength(0, 40);
+        lastVel.copy(mv);
+        const yr = angDelta(lastYaw, yaw) / dt;
+        loc.copy(acc).applyQuaternion(qa.copy(root.quaternion).invert());
+        const k = (opt.inertia ?? 1) * dt;
+        vel.x -= loc.z * 0.6 * k;
+        vel.z += loc.x * 0.45 * k;
+        vel.y -= clamp(yr, -12, 12) * 4 * k;
+      } else lastPos = V();
+      lastPos.copy(root.position);
+      lastYaw = yaw;
     }
     off.clampLength(0, 0.75);
     phase += dt;
@@ -266,6 +299,7 @@ export async function loadCharacter(scene, name, opt = {}) {
       if (ch.push < 0.004) ch.push = 0;
       root.position.addScaledVector(ch.pushDir, p);
     }
+    ch.post?.(dt);
   };
   ch.hy0 = ch.hy();
 

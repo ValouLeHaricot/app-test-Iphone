@@ -194,20 +194,25 @@ export class Combat {
     sfx.step();
     this.fx.dust(ch.root.position);
   }
+  /** Point de contact des lames lors d'une parade. */
+  contact(fallback) {
+    const w = this.hero.weapon?.mid;
+    return w ? w.getWorldPosition(new THREE.Vector3()) : fallback;
+  }
   impact(pos, result, heavy, dir, finisher) {
     const k = finisher ? 2 : result === 'perfect' ? 1.4 : result === 'good' ? 1 : 0.5;
     sfx.hit(heavy ? 1.2 : 0.9);
     if (finisher) {
       this.slow = 0.5;
+      sfx.boom(0.5);
       sfx.o(0.9, 70, 26, 0.9);
     } else if (result === 'perfect') {
       sfx.perfect();
       this.slow = 0.13;
     } else this.slow = 0.05;
-    this.fx.emit(pos, Math.round(22 * k), 'spark');
-    this.fx.emit(pos, Math.round(32 * k), 'blood', dir);
+    this.fx.hit(pos, sfx.mat, k, dir);
+    if (sfx.mat === 'metal') sfx.clang(0.35 + 0.15 * k);
     this.engine.shake = (heavy ? 0.15 : 0.1) * k;
-    this.fx.impact(pos, k);
     this.engine.flash = Math.min(1.5, k);
   }
   bars() {
@@ -532,7 +537,7 @@ export class Combat {
       const clip = this.foe.has('knock') && (finisher || heavy) ? 'knock' : 'death';
       this.foe.play(clip, 0.05, clip === 'knock' ? 0.22 : this.def.id === 'ghoul' ? 0.55 : 0.1);
       this.foe.act[clip].timeScale = 1.15;
-      sfx.growl(this.def.boss ? 0.6 : 1);
+      sfx.foeDeath();
     } else {
       this.foe.imp(rc[0] * 9 * k, rc[1] * 9 * k, rc[2] * 9 * k);
       if (finisher || res === 'perfect') {
@@ -594,7 +599,7 @@ export class Combat {
       yield* wait(0.5);
       if (s.ehp <= 0) {
         this.foe.play('death', 0.08, 0.1);
-        sfx.growl();
+        sfx.foeDeath();
         yield* wait(0.8);
         return 'dead';
       }
@@ -724,7 +729,8 @@ export class Combat {
       if (!A.run) {
         this.engine.shake = Math.max(this.engine.shake, 0.16);
         this.fx.dust(this.foe.root.position);
-        sfx.hit(0.8);
+        this.fx.ring(this.foe.root.position, 0.9, 0xb08060);
+        sfx.thud(0.8);
       }
       if (s.hp <= 0) break;
     }
@@ -744,6 +750,7 @@ export class Combat {
     this.ui.seq(null);
     if (s.ehp <= 0) {
       this.foe.play('death', 0.08, 0.1);
+      sfx.foeDeath();
       yield* wait(1);
       return 'dead';
     }
@@ -775,8 +782,12 @@ export class Combat {
         s.ehp = Math.max(0, s.ehp - rip);
         if (rip > 4) this.ui.num(this.foe.pos('Spine02'), rip, 'good');
         sfx.clang();
-        this.fx.emit(pos, 38, 'spark');
-        this.fx.impact(pos, 1);
+        const at = this.contact(pos);
+        this.fx.spark(at, 60, dir.clone().negate(), 1.5);
+        this.fx.flare(at, 2.4);
+        this.fx.ring(at, 1.4, 0xffc070);
+        this.fx.embers(at, 14);
+        this.fx.impact(at, 1.4);
         this.engine.flash = 1;
         this.engine.shake = 0.06;
         this.foe.imp(-11, 4, 0);
@@ -790,16 +801,21 @@ export class Combat {
     } else if (res === 'good') {
       if (parry) {
         sfx.clang(0.6);
-        this.fx.emit(pos, 16, 'spark');
+        const at = this.contact(pos);
+        this.fx.spark(at, 26, dir.clone().negate(), 1);
+        this.fx.flare(at, 1.3);
+        this.fx.impact(at, 0.7);
       }
-      sfx.hit(0.4);
+      sfx.hurt(0.5);
       this.engine.shake = 0.08;
       this.engine.hurt = 0.3;
       this.ui.num(pos, '-' + taken, 'good');
       this.hero.imp(-4, 0, 2);
     } else {
-      sfx.hit(heavyBlow ? 1.3 : 1);
-      this.fx.emit(pos, 26, 'blood', this.dir);
+      sfx.hurt(heavyBlow ? 1.2 : 1);
+      this.fx.hit(pos, 'metal', heavyBlow ? 1.5 : 1.1, this.dir);
+      this.fx.emit(pos, 18, 'blood', this.dir);
+      this.fx.splat(this.hero.root.position, 0.8);
       this.engine.shake = heavyBlow ? 0.3 : 0.2;
       this.engine.hurt = 1;
       this.slow = 0.06;
@@ -832,7 +848,7 @@ export class Combat {
       this.foe.root.position.lerpVectors(from, this.g, smooth(t / 0.7));
     }
     yield* wait(1.4);
-    sfx.hit(0.5);
+    sfx.thud(0.6);
     this.fx.dust(this.hero.root.position);
     yield* wait(0.9);
     this.finish(false);

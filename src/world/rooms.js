@@ -427,11 +427,23 @@ export function buildRoom(scene, opt) {
     banners.forEach((m, k) => {
       const p = m.geometry.attributes.position;
       const o = m.userData.p;
+      // Courant d'air : vagues qui descendent le long du tissu, bas qui
+      // flotte et se recourbe, rafale quand le héros passe à côté.
+      const wp = m.userData.wp ?? (m.userData.wp = m.getWorldPosition(new THREE.Vector3()));
+      const near = heroPos ? clamp(1.6 - Math.hypot(heroPos.x - wp.x, heroPos.z - wp.z) * 0.45) : 0;
+      m.userData.gust = (m.userData.gust ?? 0) + (near - (m.userData.gust ?? 0)) * Math.min(1, dt * 1.5);
+      const g = 1 + m.userData.gust * 2.2;
       for (let i = 0; i < p.count; i++) {
+        const x = o[i * 3];
         const d = -o[i * 3 + 1];
-        p.setZ(i, Math.sin(time * 1.1 + d * 2 + k * 2 + o[i * 3] * 2) * 0.035 * d);
+        const t = time + k * 2.3;
+        const wave = Math.sin(t * 1.7 - d * 2.6 + x * 1.5) * 0.05 + Math.sin(t * 3.9 - d * 5 + x * 4) * 0.018 + Math.sin(t * 0.6 + x) * 0.03;
+        p.setZ(i, (wave * g + 0.012 * g * d) * d);
+        p.setX(i, x * (1 - 0.04 * d * Math.sin(t * 1.3 - d * 2)) + Math.sin(t * 1.1 - d * 1.4) * 0.025 * d * d * g);
+        p.setY(i, o[i * 3 + 1] + Math.abs(wave) * 0.06 * d);
       }
       p.needsUpdate = true;
+      m.geometry.computeVertexNormals();
     });
     if (heroPos)
       for (const d of doors) {
