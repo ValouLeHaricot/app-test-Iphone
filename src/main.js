@@ -343,7 +343,8 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
   G.perf = { build: Math.round(performance.now() - tb) };
   G.perfFrame = true;
   keyTarget = 75;
-  sfx.drone(run.floorIndex === 2 ? 'boss' : 'crypt');
+  sfx.drone(run.floor.theme);
+  if (!fromSave) sfx.door();
 
   // Les créatures de la salle (1 à 3).
   const pack = node.enemy && !node.cleared ? node.pack ?? [node.enemy] : [];
@@ -361,6 +362,7 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
     foe.lean = 0;
     foe.push = 0;
     foe.enemyId = id;
+    foe.wander = null;
     foe.play('idle', 0, Math.random() * 2);
     foe.update(0);
     G.pack.push(foe);
@@ -698,7 +700,7 @@ function botSteer() {
   else if (props.stairs) target = props.stairs.pos;
   else if (G.room.doors.length) {
     const d = G.room.doors[(G.run.rooms + G.run.seed) % G.room.doors.length];
-    target = p.z > -3 && Math.abs(p.x - d.pos.x) > 0.3 ? V(d.pos.x, 0, -2.8) : V(d.pos.x, 0, -7.2);
+    target = p.z > -3 && Math.abs(p.x - d.pos.x) > 0.3 ? V(d.pos.x, 0, -2.8) : V(d.pos.x, 0, G.room.bounds.z0 - 1);
   }
   if (!target) return;
   const dx = target.x - p.x;

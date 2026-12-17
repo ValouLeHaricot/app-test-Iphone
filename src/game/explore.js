@@ -48,7 +48,7 @@ export class Explore {
     this.stepT += dt * (running ? 1.35 : 0.85);
     if (this.stepT > 0.4) {
       this.stepT = 0;
-      sfx.step();
+      sfx.step(running);
     }
   }
 
@@ -91,8 +91,10 @@ export class Explore {
     if (!this.cleared)
       for (const foe of this.foes ?? (this.foe ? [this.foe] : [])) {
         const d = V().subVectors(p, foe.root.position);
-        foe.root.rotation.y += angleDelta(foe.root.rotation.y, Math.atan2(d.x, d.z)) * Math.min(1, dt * 3);
-        if (d.setY(0).length() < (this.foeRange ?? 2.7)) {
+        const dist = d.setY(0).length();
+        this.prowl(foe, dt, dist);
+        if (!foe.wander?.moving) foe.root.rotation.y += angleDelta(foe.root.rotation.y, Math.atan2(d.x, d.z)) * Math.min(1, dt * 3);
+        if (dist < (this.foeRange ?? 2.7)) {
           this.busy = true;
           this.setHint('');
           this.on.foe();
@@ -100,6 +102,33 @@ export class Explore {
         }
       }
     this.checkProps(p);
+  }
+
+  /** Tant que le héros est loin, les créatures rôdent autour de leur place. */
+  prowl(foe, dt, dist) {
+    const w = (foe.wander ??= { home: foe.root.position.clone(), t: 1 + Math.random() * 2, moving: false, to: V() });
+    if (dist < 4.5 && !w.moving) return; // elles fixent le héros qui approche
+    w.t -= dt;
+    if (!w.moving && w.t < 0 && foe.has('walk')) {
+      const a = Math.random() * Math.PI * 2;
+      w.to.copy(w.home).add(V(Math.cos(a) * 0.9, 0, Math.sin(a) * 0.7));
+      w.moving = true;
+      foe.play('walk', 0.3);
+    }
+    if (w.moving) {
+      const d = V().subVectors(w.to, foe.root.position).setY(0);
+      const l = d.length();
+      const speed = 0.55;
+      if (l < 0.05 || dist < 3.2) {
+        w.moving = false;
+        w.t = 1.5 + Math.random() * 3;
+        foe.play('idle', 0.4);
+        return;
+      }
+      foe.root.position.addScaledVector(d.normalize(), Math.min(l, speed * dt));
+      foe.root.rotation.y += angleDelta(foe.root.rotation.y, Math.atan2(d.x, d.z)) * Math.min(1, dt * 4);
+      if (foe.nat?.walk) foe.act.walk.timeScale = speed / foe.nat.walk;
+    }
   }
 
   collide(p) {
@@ -141,9 +170,9 @@ export class Explore {
     }
     if (this.cleared && this.room.doors.length) {
       if (!hint) hint = this.room.doors.length > 1 ? 'Choisis une porte au fond' : 'Avance vers la porte';
-      if (this.cool <= 0 && p.z < this.room.bounds.z0 + 0.85)
+      if (this.cool <= 0)
         for (const d of this.room.doors)
-          if (Math.abs(p.x - d.pos.x) < 0.8) {
+          if (Math.abs(p.x - d.pos.x) < 0.8 && p.z < d.pos.z + 0.9) {
             this.busy = true;
             this.setHint('');
             this.on.door(d);

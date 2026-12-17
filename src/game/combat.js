@@ -87,6 +87,7 @@ export class Combat {
     this.marker.rotation.x = -Math.PI / 2;
     this.marker.position.y = 0.04;
     this.engine.scene.add(this.marker);
+    this.voice(this.def);
     this.ui.bindCombat(this);
   }
 
@@ -100,10 +101,15 @@ export class Combat {
     const b = this.list[i];
     for (const k of Combat.FIELDS) s[k] = b[k];
     this.cur = i;
+    this.voice(b.def);
     this.foe = b.ch;
     this.def = b.def;
     this.g = b.g;
     this.size = b.def.boss ? 1.3 : b.def.id === 'jailer' ? 1.18 : 1;
+  }
+  voice(def) {
+    sfx.voice = def.id;
+    sfx.mat = def.id === 'ghoul' ? 'flesh' : def.id === 'skeleton' ? 'bone' : 'metal';
   }
   alive() {
     return this.list.map((f, i) => i).filter((i) => (i === this.cur ? this.s.ehp > 0 : !this.list[i].dead && this.list[i].ehp > 0));
@@ -205,6 +211,11 @@ export class Combat {
     this.engine.flash = Math.min(1.5, k);
   }
   bars() {
+    const low = this.s.hp > 0 && this.s.hp <= this.s.max * 0.3;
+    if (low !== this.lowDrums && this.mode !== 'end') {
+      this.lowDrums = low;
+      sfx.combatDrums(true, low);
+    }
     const n = this.alive().length;
     this.ui.combatBars(this.s, n > 1 ? { ...this.def, name: `${this.def.name} (+${n - 1})` } : this.def, this.skills);
   }
@@ -393,7 +404,7 @@ export class Combat {
         if (!swung && t - start > (T - start) * 0.6) {
           swung = true;
           this.fx.trailOn = true;
-          sfx.whoosh();
+          sfx.whoosh(heavy);
           sfx.step();
         }
       }
@@ -806,6 +817,8 @@ export class Combat {
   }
 
   *heroDeath() {
+    sfx.combatDrums(false);
+    sfx.death();
     sfx.heart();
     this.slow = 0.35;
     this.shot('dead', 1.4);
@@ -826,6 +839,8 @@ export class Combat {
   }
 
   finish(won) {
+    sfx.combatDrums(false);
+    if (won) sfx.victory();
     this.engine.scene.remove(this.marker);
     this.mode = 'end';
     this.cue = null;
