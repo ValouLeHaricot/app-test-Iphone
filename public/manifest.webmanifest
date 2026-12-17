@@ -1,0 +1,13 @@
+{
+  "name": "La Crypte",
+  "short_name": "La Crypte",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#030304",
+  "theme_color": "#030304",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

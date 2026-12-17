@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>La Crypte</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#030304">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="La Crypte">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Grenze:wght@400;600;700&display=swap">
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="fx"></div>
+
+  <!-- Combat -->
+  <div id="ring" hidden><i></i><i></i><u></u></div>
+  <div id="hud" hidden>
+    <div id="foe"><b id="foeName">Goule</b><div class="bar"><i id="ehp"></i></div><div id="foeFx"></div></div>
+    <div id="me"><span>Vie <span id="hn">100</span></span><div id="en" aria-label="Souffle"></div><div class="bar"><i id="hhp"></i></div></div>
+  </div>
+  <div id="seq" hidden></div>
+  <div id="msg" hidden></div>
+  <div id="acts" hidden></div>
+
+  <!-- Donjon -->
+  <div id="dhud" class="hud-top" hidden>
+    <div class="row"><b id="floorName">Les Cryptes</b><span id="gold" class="gold">0</span></div>
+    <div class="row"><div class="bar small"><i id="dhp"></i></div><span id="dhpn">120</span></div>
+    <div id="skillIcons"></div>
+    <button id="mapBtn" class="icon" aria-label="Carte de l’étage">⌖</button>
+  </div>
+  <div id="stick" hidden><i></i></div>
+  <p id="tip" hidden></p>
+
+  <!-- Panneaux -->
+  <div id="panel" class="panel" hidden></div>
+
+  <!-- Camp -->
+  <div id="camp" hidden>
+    <div class="camp-top hud-top"><b>Le Camp</b><span id="campGold" class="gold">0</span></div>
+    <div class="camp-actions">
+      <button class="go" id="descend">Descendre</button>
+      <div class="camp-row">
+        <button class="ghost" id="forgeBtn">Forge</button>
+        <button class="ghost" id="gearBtn">Équipement</button>
+        <button class="ghost" id="statsBtn">Chroniques</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Écran titre -->
+  <div id="title" hidden>
+    <h1>La Crypte</h1>
+    <div>
+      <p id="titleSub">Descends, meurs, reviens plus fort.</p>
+      <button class="go" id="start">Entrer</button>
+      <button class="ghost small" id="soundBtn">Son : activé</button>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+  <span id="fps"></span>
+  <div id="load"><b>La Crypte</b><span id="loadTxt">Chargement…</span><div class="bar small"><i id="loadBar"></i></div></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
