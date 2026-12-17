@@ -80,7 +80,7 @@ const ENEMY_WEAPON = { skeleton: 'boneSword', jailer: 'flail', king: 'greatsword
 function loadFoe(id, k = 0) {
   const model = ENEMIES[id].model;
   const key = `${model}#${k}`;
-  foeLoads[key] ??= loadCharacter(scene, model, { tics: true }).then((ch) => {
+  foeLoads[key] ??= loadCharacter(scene, model, { tics: true, calmSpine: model === 'skeleton' ? 0.8 : 0 }).then((ch) => {
     ch.root.visible = false;
     if (ENEMY_WEAPON[model]) {
       const s = makeSockets(ch, { fist: true, shield: false, axis: 'grip', aim: V(0, 0.8, 1) });

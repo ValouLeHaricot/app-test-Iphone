@@ -349,8 +349,8 @@ export const sfx = {
   },
   /** Porte qu’on pousse en entrant dans une salle. */
   door() {
-    if (this.amb === 'prison') this.p('hatch', 0.45, 0.75, { send: 0.9 });
-    else this.p('creak', 0.4, 0.8, { send: 0.9 });
+    // Discret : on passe des portes sans arrêt.
+    this.p('door', 0.16, rnd(0.8, 0.9), { send: 0.35 });
   },
   chest() {
     this.p('unlock', 0.45, 0.9, { send: 0.5 });

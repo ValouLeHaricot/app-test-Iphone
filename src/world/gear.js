@@ -295,7 +295,12 @@ export function makeSockets(ch, { fist = true, shield = true, headUp = 0.02, axi
   sockets.head = new THREE.Object3D();
   ch.attach('Head', sockets.head, top.add(V(0, headUp, 0)), new THREE.Quaternion());
   ch.sockets = sockets;
-  ch.post = makeWeaponAim(ch);
+  const weaponAim = makeWeaponAim(ch);
+  const shieldAim = shield ? makeShieldAim(ch) : null;
+  ch.post = (dt) => {
+    weaponAim(dt);
+    shieldAim?.(dt);
+  };
   return sockets;
 }
 
@@ -312,6 +317,50 @@ const _c = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _Y = new THREE.Vector3(0, 1, 0);
+// Bouclier sangle sur l'avant-bras : face tournée vers l'extérieur du corps
+// (vers l'avant en garde), bord haut le long de l'avant-bras.
+function makeShieldAim(ch) {
+  const fore = ch.bone('LeftForeArm');
+  const hand = ch.bone('LeftHand');
+  const sock = ch.sockets.arm;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const F = new THREE.Vector3();
+  const L = new THREE.Vector3();
+  const x = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const pq = new THREE.Quaternion();
+  const N = new THREE.Vector3();
+  const P = new THREE.Vector3();
+  let ready = false;
+  return (dt) => {
+    fore.getWorldPosition(a);
+    hand.getWorldPosition(b);
+    const along = b.sub(a).normalize();
+    F.set(0, 0, 1).applyQuaternion(ch.root.quaternion);
+    ch.pos('LeftArm', L).sub(ch.pos('RightArm', x)).setY(0).normalize();
+    let guard = 0;
+    for (const k in ch.w) if (GUARD.has(k) || SWING.has(k)) guard += ch.w[k];
+    guard = Math.min(1, guard);
+    n.copy(L).multiplyScalar(1 - guard * 0.75).addScaledVector(F, 0.25 + guard * 0.9);
+    n.addScaledVector(along, -n.dot(along)).normalize();
+    if (!ready || dt <= 0) N.copy(n), (ready = true);
+    else N.lerp(n, Math.min(1, dt * 14)).normalize();
+    // Centré sur l'avant-bras, décollé vers l'extérieur.
+    fore.getWorldPosition(P).lerp(hand.getWorldPosition(x), 0.5).addScaledVector(N, 0.07);
+    sock.position.copy(sock.parent.worldToLocal(P));
+    // Base : Y = face du bouclier, Z = le long de l'avant-bras.
+    x.crossVectors(N, along).normalize();
+    const z = a.crossVectors(x, N);
+    m.makeBasis(x, N, z);
+    q.setFromRotationMatrix(m);
+    sock.parent.getWorldQuaternion(pq).invert();
+    sock.quaternion.copy(pq.multiply(q));
+  };
+}
+
 function makeWeaponAim(ch) {
   const hand = ch.bone('RightHand');
   const arm = ch.bone('RightArm');

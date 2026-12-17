@@ -47,7 +47,7 @@ for f in $O/CREAHmn_GiantHurt_OS_0[1-3].ogg $O/CREAHmn_GiantEffort_OS_01.ogg; do
 for f in $O/CREAHmn_GiantLaugh_OS_0[1-3].ogg $O/VOXLaff_EvilLaugh_OS_0[1-3].ogg; do conv giantcry $f 4; done
 for f in $O/CREAHmn_GiantDeathScream_OS_01.ogg $O/CREAHmn_GiantDeath_OS_0[1-3].ogg; do conv giantdeath $f 5; done
 for f in $O/CHAINMvmt_ChainsCreepy_OS_0[12].ogg; do conv chains $f 4; done
-conv hatch $O/DOORMetl_HatchOpen_OS_01.ogg 1.6
+conv door $O/DOORWood_FrontDoorOpen_OS_01.ogg 0.8
 for f in $O/WOODFric_CreaksCreepy_OS_0[12].ogg; do conv creak $f 2.5; done
 for f in $O/MECHLock_DoorUnlockKey_OS_0[12].ogg; do conv unlock $f 1.4; done
 conv case $O/OBJLug_CaseOpen_OS_01.ogg 0.4

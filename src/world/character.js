@@ -200,6 +200,7 @@ export async function loadCharacter(scene, name, opt = {}) {
   // Couche procédurale : un ressort sur le buste reçoit les impacts.
   const spine = ['Spine', 'Spine01', 'Spine02', 'neck', 'Head'].map(bone);
   const saved = spine.map((b) => b.quaternion.clone());
+  const restQ = spine.map((b) => rest.find(([r]) => r === b)?.[2].clone() ?? b.quaternion.clone());
   const hips = bone('Hips');
   const hipsSaved = hips.position.clone();
   const off = V();
@@ -243,6 +244,12 @@ export async function loadCharacter(scene, name, opt = {}) {
     spine.forEach((b, i) => b.quaternion.copy(saved[i]));
     hips.position.copy(hipsSaved);
     mixUpdate(dt);
+    // Buste trop tordu dans certaines animations : on le ramène vers la pose droite.
+    if (opt.calmSpine) {
+      const atk = ['attack', 'spin', 'thrust'].reduce((m, k) => m + (ch.w[k] ?? 0), 0);
+      const k = opt.calmSpine * (1 - 0.5 * Math.min(1, atk));
+      for (let i = 0; i < 3; i++) spine[i].quaternion.slerp(restQ[i], k);
+    }
     spine.forEach((b, i) => saved[i].copy(b.quaternion));
     hipsSaved.copy(hips.position);
     for (let t = dt; t > 0; t -= 0.008) {

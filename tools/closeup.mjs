@@ -32,6 +32,30 @@ const pose = async (who, clip, t, cam, name) => {
   await p.waitForTimeout(900);
   await p.screenshot({ path: `${out}/${name}.png` });
 };
+const camOf = (who) => who === 'hero' ? 'Spine02' : 'Spine02';
+const body = async (who, clip, t, cam, name) => {
+  await p.evaluate(([who, clip, t, cam]) => {
+    G.state = 'dbg';
+    const ch = who === 'hero' ? G.hero : G.foes[who];
+    for (const [k, f] of Object.entries(G.foes)) f.root.visible = k === who;
+    if (who !== 'hero') { ch.root.position.set(1.2, 0, 3.2); ch.root.rotation.y = 0.4; G.pack = [ch]; }
+    ch.play(clip, 0, t);
+    for (const k in ch.act) ch.w[k] = k === clip ? 1 : 0;
+    ch.act[clip].timeScale = 0;
+    const V = G.hero.root.position.constructor;
+    ch.update(0); ch.root.updateMatrixWorld(true);
+    const c = ch.pos('Spine02');
+    G.engine.shot(new V(c.x + cam[0], c.y + cam[1], c.z + cam[2]), c, 40, 50);
+    G.engine.snapCamera();
+  }, [who, clip, t, cam]);
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: `${out}/${name}.png` });
+};
+if (process.env.BODY) {
+  for (const c of ['stand', 'walk', 'idle']) { await body('hero', c, 0.3, [-1.2, 0.3, -2.4], `b-hero-${c}`); await body('hero', c, 0.3, [2.6, 0.4, 0.6], `b-hero-${c}-side`); }
+  for (const c of ['idle', 'walk', 'attack']) for (const t of [0.2, 0.7]) await body('skeleton#0', c, t, [1.2, 0.4, 2.6], `b-skel-${c}-${t}`);
+  await b.close(); await server.close(); process.exit(0);
+}
 for (const [id, look] of [['epee_rouillee'], ['hache_bourreau'], ['masse_cloutee']]) {
   await p.evaluate((id) => G.equip(id), id);
   await pose('hero', 'stand', 0, [1.2, 0.5, 1.6], `hero-${id}-stand`);
