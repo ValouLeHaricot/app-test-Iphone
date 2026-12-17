@@ -265,13 +265,23 @@ export function makeHelmetOrnament(look, level = 1) {
  * Installe les « prises » d’un personnage : main droite, avant-bras gauche,
  * sommet du heaume. À appeler juste après le chargement (pose de repos).
  */
-export function makeSockets(ch, { fist = true, shield = true, headUp = 0.02 } = {}) {
+export function makeSockets(ch, { fist = true, shield = true, headUp = 0.02, axis = 'world', aim = V(0, 0.12, 1) } = {}) {
   ch.root.updateMatrixWorld(true);
   const sockets = {};
-  const grip = fist ? curlFist(ch, 'Right').grip : ch.pos('RightHand').clone();
+  const fistR = fist ? curlFist(ch, 'Right') : null;
+  const grip = fistR ? fistR.grip : ch.pos('RightHand').clone();
   if (fist) curlFist(ch, 'Left');
-  const f = V(0, 0.12, 1).normalize();
-  const r = V().crossVectors(f, V(1, 0, 0)).normalize();
+  let f;
+  let r;
+  if (axis === 'grip' && fistR) {
+    // La lame suit l’axe autour duquel les doigts se referment, côté pouce.
+    f = V().crossVectors(fistR.dir, fistR.side).normalize();
+    if (f.dot(aim.clone().normalize()) < 0) f.negate();
+    r = fistR.dir.clone().addScaledVector(f, -fistR.dir.dot(f)).normalize();
+  } else {
+    f = aim.clone().normalize();
+    r = V().crossVectors(f, V(1, 0, 0)).normalize();
+  }
   const u = V().crossVectors(r, f);
   sockets.hand = new THREE.Object3D();
   ch.attach('RightHand', sockets.hand, grip, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, f, u)));
@@ -341,17 +351,29 @@ export function pulseGlow(root, time) {
   });
 }
 
-/** Simule le balancier d’un fléau. */
+/** Simule la chaîne d’un fléau : la boule pend vers le sol et suit les mouvements. */
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _down = new THREE.Vector3(0, -1, 0);
 export function swingPendulum(weapon, dt, state) {
-  const p = weapon?.userData?.pendulum;
-  if (!p) return;
-  state.a ??= 0;
-  state.v ??= 0;
-  state.prev ??= new THREE.Vector3();
-  const now = weapon.getWorldPosition(new THREE.Vector3());
-  const acc = now.clone().sub(state.prev).x / Math.max(dt, 1e-3);
-  state.prev.copy(now);
-  state.v += (-Math.sin(state.a) * 18 - acc * 0.6 - state.v * 2.2) * dt;
-  state.a += state.v * dt;
-  p.rotation.z = state.a;
+  const links = weapon?.userData?.pendulum;
+  if (!links || dt <= 0) return;
+  const L = 0.45;
+  links.parent.updateWorldMatrix(true, false);
+  const pivot = links.getWorldPosition(new THREE.Vector3());
+  if (!state.ball) {
+    state.ball = pivot.clone().add(new THREE.Vector3(0, -L, 0));
+    state.prev = state.ball.clone();
+  }
+  // Verlet : inertie amortie + gravité, puis longueur de chaîne fixe.
+  const vel = _p.subVectors(state.ball, state.prev).multiplyScalar(Math.exp(-dt * 2.5));
+  state.prev.copy(state.ball);
+  state.ball.add(vel).add(new THREE.Vector3(0, -9.8 * dt * dt, 0));
+  const dir = state.ball.clone().sub(pivot);
+  if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0);
+  dir.normalize();
+  state.ball.copy(pivot).addScaledVector(dir, L);
+  // Orienter la chaîne : son axe -Y local suit la direction calculée.
+  links.parent.getWorldQuaternion(_q).invert();
+  links.quaternion.setFromUnitVectors(_down, dir).premultiply(_q);
 }

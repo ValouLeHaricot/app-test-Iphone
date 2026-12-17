@@ -83,7 +83,7 @@ function loadFoe(id, k = 0) {
   foeLoads[key] ??= loadCharacter(scene, model, { tics: true }).then((ch) => {
     ch.root.visible = false;
     if (ENEMY_WEAPON[model]) {
-      const s = makeSockets(ch, { fist: true, shield: false });
+      const s = makeSockets(ch, { fist: true, shield: false, axis: 'grip', aim: V(0, 0.8, 1) });
       const w = makeWeapon(ENEMY_WEAPON[model], model === 'king' ? 4 : 1);
       s.hand.add(w);
       ch.weapon = w;
@@ -733,6 +733,11 @@ if (G.bot) {
 }
 
 if (TEST) {
+  G.engine = engine;
+  G.equip = (id, lvl) => {
+    G.profile = Save.equip({ ...G.profile, items: { ...G.profile.items, [id]: { lvl: lvl ?? G.profile.items[id]?.lvl ?? 1 } } }, id);
+    redress();
+  };
   // Aide aux tests : aller directement dans une salle d’un étage donné.
   G.goto = async (floorIndex, type, seed = 7, pack = null) => {
     ui.closePanel();

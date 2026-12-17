@@ -335,5 +335,5 @@ export function curlFist(ch, side) {
     count++;
   }
   pos.needsUpdate = true;
-  return { grip: origin.clone().addScaledVector(dir, palm + 0.004).addScaledVector(side3, r), count };
+  return { grip: origin.clone().addScaledVector(dir, palm + 0.004).addScaledVector(side3, r), count, dir: dir.clone(), side: side3.clone() };
 }
