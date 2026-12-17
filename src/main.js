@@ -11,7 +11,8 @@ import { sfx } from './core/audio.js';
 import { loadCharacter } from './world/character.js';
 import { makeCape, makeFur } from './world/cape.js';
 import { makeSockets, dressHero, makeWeapon, pulseGlow, swingPendulum } from './world/gear.js';
-import { buildRoom, glowMat, ROOM } from './world/rooms.js';
+import { buildRoom, glowMat } from './world/rooms.js';
+import { makeRig } from './world/lighting.js';
 import { buildCamp, CAMP } from './world/camp.js';
 import { ITEMS, ENEMIES, SKILLS } from './game/data.js';
 import { heroStats, enemyScaled, offerSkills } from './game/rules.js';
@@ -59,6 +60,7 @@ key.shadow.mapSize.set(1024, 1024);
 key.shadow.bias = -0.0004;
 scene.add(key, key.target);
 let keyTarget = 75;
+const rig = makeRig(scene);
 
 let hero = null;
 let cape = null;
@@ -132,9 +134,31 @@ async function boot() {
   progress(0.6);
   const rest = Promise.all(ids.slice(1).map((id) => loadFoe(id).then(() => progress(0.6 + (++n / 3) * 0.4))));
   if (TEST) await rest;
+  progress(0.95, 'Les torches s’allument…');
+  await warmUp();
   showTitle();
   $('load').hidden = true;
   requestAnimationFrame(frame);
+}
+
+/** Compile une fois tous les shaders (salle, personnages, effets) pendant le chargement. */
+async function warmUp() {
+  const room = buildRoom(scene, { theme: 'crypt', type: 'shrine', seed: 1, doors: [{ id: 'a', type: 'combat' }], floorIndex: 0, rig });
+  const g = foes.ghoul;
+  g.root.visible = true;
+  g.root.position.set(0.5, 0, 3);
+  placeHero(V(0, 0, 4), 0);
+  fx.emit(V(0, 1, 4), 10, 'spark');
+  fx.emit(V(0, 1, 4), 10, 'blood');
+  engine.shot(V(0, 3, 9), V(0, 1, 3), 44, 5);
+  engine.snapCamera();
+  try {
+    await (engine.renderer.compileAsync?.(scene, engine.camera) ?? engine.renderer.compile(scene, engine.camera));
+  } catch {}
+  engine.render({ dt: 0 });
+  room.dispose();
+  g.root.visible = false;
+  fx.clear();
 }
 
 function applySettings() {
@@ -181,7 +205,7 @@ const levels = () => Object.fromEntries(Object.entries(G.profile.items).map(([k,
 // ————— Écran titre et camp —————
 function campScene() {
   clearWorld();
-  G.camp = buildCamp(scene);
+  G.camp = buildCamp(scene, rig);
   G.camp.setRack(ownedWeapons(), lookOf, levels());
   placeHero(CAMP.hero, -0.5);
   keyTarget = 14;
@@ -303,13 +327,16 @@ function roomSeed(run) {
 async function enterRoom({ newFloor = false, fromSave = false } = {}) {
   ui.fade(true);
   input.setMode('none');
-  await sleep(fromSave ? 0 : 450);
+  await sleep(fromSave ? 0 : 300);
   clearWorld();
   ui.tip('');
   const run = G.run;
   const node = run.floor.nodes[run.at];
   const doors = node.next.map((id) => ({ id, type: run.floor.nodes[id].type }));
-  G.room = buildRoom(scene, { theme: run.floor.theme, type: node.type, seed: roomSeed(run), doors, floorIndex: run.floorIndex });
+  const tb = performance.now();
+  G.room = buildRoom(scene, { theme: run.floor.theme, type: node.type, seed: roomSeed(run), doors, floorIndex: run.floorIndex, rig, layout: G.forceLayout });
+  G.perf = { build: Math.round(performance.now() - tb) };
+  G.perfFrame = true;
   keyTarget = 75;
   sfx.drone(run.floorIndex === 2 ? 'boss' : 'crypt');
 
@@ -319,7 +346,7 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
     foe = await loadFoe(node.enemy);
     const def = ENEMIES[node.enemy];
     foe.root.visible = true;
-    foe.root.position.copy(ROOM.enemySpot);
+    foe.root.position.copy(G.room.foeSpots[0]);
     if (def.boss) foe.root.position.z -= 0.6;
     foe.root.rotation.y = 0;
     foe.root.scale.setScalar(def.scale ?? 1);
@@ -330,7 +357,7 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
   }
   G.foe = foe;
 
-  const start = V(ROOM.heroStart.x, 0, 8.2);
+  const start = V(G.room.heroStart.x, 0, G.room.heroStart.z + 1.3);
   placeHero(start, Math.PI);
   G.explore = new Explore({
     engine,
@@ -357,8 +384,9 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
   if (newFloor) ui.floorIntro(run.floor.name, run.floorIndex);
   else if (node.type === 'elite') ui.msg('Une élite rôde', 'foe', 1.6);
   else if (node.type === 'boss') ui.msg('Le trône', 'big', 1.8);
+  else ui.toast(G.room.name, 1.4);
   persist();
-  await walk(ROOM.heroStart);
+  await walk(G.room.heroStart);
   input.setMode('move');
   G.explore.resume();
 }
@@ -616,7 +644,12 @@ function step(dt) {
     const max = heroStats(G.profile, G.run.skills).maxHp;
     if (G.run.hp <= max * 0.25) lowHp = 0.18;
   }
+  const tr = performance.now();
   engine.render({ dt, lowHp, warm: G.camp ? 1 : 0 });
+  if (G.perfFrame) {
+    G.perf.frame = Math.round(performance.now() - tr);
+    G.perfFrame = false;
+  }
 }
 
 // ————— Robot de test : joue seul une partie complète —————

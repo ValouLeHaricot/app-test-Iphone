@@ -2,14 +2,14 @@
 // râtelier qui montre les armes possédées.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Builder, glowMat } from './rooms.js';
+import { Builder, glowMat, disposeGroup } from './builder.js';
 import { textures } from '../render/textures.js';
 import { makeRng } from '../core/util.js';
 import { makeWeapon } from './gear.js';
 
 export const CAMP = { hero: new THREE.Vector3(0.55, 0, 1.2), fire: new THREE.Vector3(-0.7, 0, 0.6) };
 
-export function buildCamp(scene) {
+export function buildCamp(scene, rig) {
   const rng = makeRng(77);
   const t = textures();
   const group = new THREE.Group();
@@ -61,11 +61,8 @@ export function buildCamp(scene) {
     log.castShadow = true;
     group.add(log);
   }
-  const fireLight = new THREE.PointLight(0xff5a1a, 16, 9, 1.4);
-  fireLight.position.set(fire.x, 0.9, fire.z);
-  fireLight.castShadow = true;
-  fireLight.shadow.mapSize.set(512, 512);
-  group.add(fireLight);
+  rig.reset();
+  const fireLight = rig.point(0xff5a1a, 16, 9, 1.4, new THREE.Vector3(fire.x, 0.9, fire.z));
   const flames = [];
   for (let i = 0; i < 7; i++) {
     const f = new THREE.Sprite(glowMat(t.glow, new THREE.Color(5, 1.4 + i * 0.1, 0.4), 0.9));
@@ -145,13 +142,7 @@ export function buildCamp(scene) {
   }
 
   b.build(group);
-  group.add(new THREE.HemisphereLight(0x6a7590, 0x120c08, 0.35));
-  const moon = new THREE.DirectionalLight(0xbfcaff, 1.2);
-  moon.position.set(4, 10, 6);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(1024, 1024);
-  Object.assign(moon.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
-  group.add(moon, moon.target);
+  rig.sky({ hemiSky: 0x6a7590, hemiGround: 0x120c08, hemiI: 0.35, moonColor: 0xbfcaff, moonI: 1.2, moonPos: [4, 10, 6], box: [-6, 6, 6, -6] });
   const moonDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.glow, color: new THREE.Color(2.4, 2.5, 2.8), fog: false, depthWrite: false, transparent: true }));
   moonDisc.position.set(2.5, 9, -16);
   moonDisc.scale.setScalar(2.4);
@@ -191,10 +182,8 @@ export function buildCamp(scene) {
     },
     dispose() {
       scene.remove(group);
-      group.traverse((o) => {
-        o.geometry?.dispose();
-        o.material?.dispose?.();
-      });
+      disposeGroup(group);
+      rig.reset();
     },
   };
 }

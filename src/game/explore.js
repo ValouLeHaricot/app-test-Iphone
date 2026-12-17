@@ -5,7 +5,6 @@ import { clamp, lerp, angleDelta } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const BOUNDS = { x0: -3.9, x1: 3.9, z0: -7.25, z1: 7.8 };
 
 export class Explore {
   /**
@@ -22,7 +21,7 @@ export class Explore {
   /** Caméra en biais qui suit le héros (comme dans le prototype validé). */
   follow(snap = false) {
     const p = this.hero.root.position;
-    this.engine.shot(V(p.x * 0.7, 7.8, p.z + 6.1), V(p.x * 0.7, 0.3, p.z - 2.1), 44, 5);
+    this.engine.shot(V(p.x * 0.5, 6.7, p.z + 6.2), V(p.x * 0.5, 0.5, p.z - 2.9), 50, 5);
     if (snap) this.engine.snapCamera();
   }
 
@@ -104,8 +103,9 @@ export class Explore {
   }
 
   collide(p) {
-    p.x = clamp(p.x, BOUNDS.x0, BOUNDS.x1);
-    p.z = clamp(p.z, BOUNDS.z0, BOUNDS.z1);
+    const B = this.room.bounds;
+    p.x = clamp(p.x, B.x0, B.x1);
+    p.z = clamp(p.z, B.z0, B.z1);
     const obs = this.room.obstacles.slice();
     if (this.foe && this.cleared && this.foe.root.visible) obs.push([this.foe.root.position.x, this.foe.root.position.z, 0.6]);
     for (const [x, z, r] of obs) {
@@ -141,7 +141,7 @@ export class Explore {
     }
     if (this.cleared && this.room.doors.length) {
       if (!hint) hint = this.room.doors.length > 1 ? 'Choisis une porte au fond' : 'Avance vers la porte';
-      if (this.cool <= 0 && p.z < -6.4)
+      if (this.cool <= 0 && p.z < this.room.bounds.z0 + 0.85)
         for (const d of this.room.doors)
           if (Math.abs(p.x - d.pos.x) < 0.8) {
             this.busy = true;
