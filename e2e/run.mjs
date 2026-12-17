@@ -56,6 +56,9 @@ while (Date.now() - t0 < timeout) {
     if (shots) await page.screenshot({ path: `e2e/out/${String(n++).padStart(3, '0')}-${s.state}.png` });
     lastKey = key;
     stuck = 0;
+  } else if (shots && arg('every') && s.state === 'combat' && stuck % +arg('every') === 0) {
+    await page.screenshot({ path: `e2e/out/${String(n++).padStart(3, '0')}-combat-mid.png` });
+    stuck++;
   } else if (++stuck > 240) {
     console.log('BLOQUÉ dans', key);
     await page.screenshot({ path: 'e2e/out/stuck.png' });
