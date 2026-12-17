@@ -445,6 +445,7 @@ function startCombat() {
   ui.tip('');
   input.setMode('gesture');
   keyTarget = 26;
+  const t0 = time;
   G.combat = new Combat({
     engine,
     fx,
@@ -456,9 +457,10 @@ function startCombat() {
     skills: run.skills,
     hp: run.hp,
     rng: Run.runRng(run),
-    auto: G.bot ? { offset: 0 } : null,
+    auto: G.bot ? { offset: params.has('clumsy') ? 0.3 : 0 } : null,
     onEnd: (r) => {
       G.combatEnd = r;
+      (G.fights ??= []).push({ id: def.id, won: r.won, turns: G.combat.s.turn, secs: Math.round(time - t0), hp: r.hp });
     },
   });
   G.combat.start();
@@ -529,6 +531,7 @@ async function gameOver(won) {
   ui.dungeonHud(null, null, false);
   campScene();
   showCamp();
+  engine.snapCamera();
   ui.fade(false);
 }
 
@@ -655,7 +658,14 @@ if (G.bot) {
       if (G.log.length >= (+params.get('runs') || 1)) return;
       $('descend').click();
     }
-    if (G.state === 'title') $('start').click();
+    if (G.state === 'title') {
+      const st = params.get('start');
+      if (st) {
+        const [f, t] = st.split(':');
+        G.goto(+f, t);
+        G.state = 'loading';
+      } else $('start').click();
+    }
   }, 400);
 }
 

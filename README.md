@@ -4,7 +4,7 @@ Jeu mobile dark fantasy en 3D, au format portrait, jouable dans le navigateur
 (pensé pour iPhone). Descends dans un donjon aléatoire de 3 étages, meurs,
 reviens plus fort.
 
-**Jouer :** https://valouleharicot.github.io/app-test-Iphone/
+**Jouer :** https://valouleharicot.github.io/app-test-iphone/
 (sur iPhone : Safari → Partager → « Sur l’écran d’accueil » pour le plein écran)
 
 ## La boucle

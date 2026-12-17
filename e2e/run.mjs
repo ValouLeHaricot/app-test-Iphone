@@ -22,7 +22,7 @@ const timeout = +arg('timeout', 900) * 1000;
 fs.mkdirSync('e2e/out', { recursive: true });
 
 const server = await preview({ preview: { port: 4174, strictPort: true } });
-const url = arg('url', 'http://localhost:4174/') + `?test&bot&speed=${arg('speed', 1)}&runs=${runs}${seed ? '&seed=' + seed : ''}`;
+const url = arg('url', 'http://localhost:4174/') + `?test&bot${process.argv.includes('--clumsy') ? '&clumsy' : ''}&speed=${arg('speed', 1)}&runs=${runs}${seed ? '&seed=' + seed : ''}${arg('start') ? '&start=' + arg('start') : ''}`;
 const exe = fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined;
 const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 1 });
@@ -64,7 +64,8 @@ while (Date.now() - t0 < timeout) {
   if (s.errors.length || errors.length) break;
   if (s.log.length >= runs) break;
 }
-const res = await page.evaluate(() => ({ log: G.log, errors: G.errors }));
+const res = await page.evaluate(() => ({ log: G.log, errors: G.errors, fights: G.fights }));
+console.log('Combats :', JSON.stringify(res.fights));
 await browser.close();
 await server.close();
 const all = [...errors, ...res.errors];
