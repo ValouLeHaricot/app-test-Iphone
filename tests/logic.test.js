@@ -191,3 +191,41 @@ describe('une partie', () => {
     expect(stuck.at).toBe(run.at);
   });
 });
+
+describe('groupes d’ennemis', () => {
+  it('chaque salle de combat a un groupe de 1 à 3 créatures, la première salle une seule', () => {
+    let multi = 0;
+    for (let seed = 1; seed <= 200; seed++)
+      for (let f = 0; f < FLOORS.length; f++) {
+        const fl = generateFloor(f, seed);
+        for (const n of Object.values(fl.nodes)) {
+          if (!['combat', 'elite', 'boss'].includes(n.type)) continue;
+          expect(n.pack.length).toBeGreaterThanOrEqual(1);
+          expect(n.pack.length).toBeLessThanOrEqual(3);
+          expect(n.pack[0]).toBe(n.enemy);
+          for (const id of n.pack) expect(ENEMIES[id]).toBeTruthy();
+          if (n.layer === 1) expect(n.pack.length).toBe(1);
+          if (n.type === 'boss') expect(n.pack).toEqual(['king']);
+          if (n.pack.length > 1) multi++;
+        }
+      }
+    expect(multi).toBeGreaterThan(100);
+  });
+  it('en groupe, chaque créature est plus faible', () => {
+    const solo = enemyScaled('ghoul', 1, 0, 1);
+    const trio = enemyScaled('ghoul', 1, 0, 3);
+    expect(trio.maxHp).toBeLessThan(solo.maxHp);
+    expect(trio.dmgMul).toBeLessThan(solo.dmgMul);
+    expect(trio.maxHp * 3).toBeGreaterThan(solo.maxHp * 1.5);
+  });
+  it('l’or d’un groupe compte chaque créature', () => {
+    const p = newProfile();
+    let run = newRun(p, 11);
+    const id = run.floor.nodes[run.floor.start].next[0];
+    run = moveTo(run, id);
+    run.floor.nodes[id].pack = ['ghoul', 'ghoul', 'skeleton'];
+    const out = winCombat(run, p, { hp: 50 });
+    expect(out.run.kills).toBe(3);
+    expect(out.gold).toBeGreaterThanOrEqual(8 + 8 + 10);
+  });
+});

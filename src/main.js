@@ -76,9 +76,11 @@ function progress(k, text) {
 
 const ENEMY_WEAPON = { skeleton: 'boneSword', jailer: 'flail', king: 'greatsword' };
 
-function loadFoe(id) {
+/** Charge (une fois) la k-ième créature de ce modèle : un groupe peut en compter plusieurs. */
+function loadFoe(id, k = 0) {
   const model = ENEMIES[id].model;
-  foeLoads[model] ??= loadCharacter(scene, model, { tics: true }).then((ch) => {
+  const key = `${model}#${k}`;
+  foeLoads[key] ??= loadCharacter(scene, model, { tics: true }).then((ch) => {
     ch.root.visible = false;
     if (ENEMY_WEAPON[model]) {
       const s = makeSockets(ch, { fist: true, shield: false });
@@ -89,10 +91,10 @@ function loadFoe(id) {
     }
     if (model === 'ghoul') addGhoulEyes(ch);
     ch.home = model;
-    foes[model] = ch;
+    foes[key] = ch;
     return ch;
   });
-  return foeLoads[model];
+  return foeLoads[key];
 }
 
 function addGhoulEyes(ch) {
@@ -134,6 +136,8 @@ async function boot() {
   progress(0.6);
   const rest = Promise.all(ids.slice(1).map((id) => loadFoe(id).then(() => progress(0.6 + (++n / 3) * 0.4))));
   if (TEST) await rest;
+  // Créatures en double pour les groupes, chargées en arrière-plan.
+  rest.then(() => Promise.all([['ghoul', 1], ['skeleton', 1], ['skeleton', 2], ['ghoul', 2]].map(([id, k]) => loadFoe(id, k))));
   progress(0.95, 'Les torches s’allument…');
   await warmUp();
   showTitle();
@@ -144,7 +148,7 @@ async function boot() {
 /** Compile une fois tous les shaders (salle, personnages, effets) pendant le chargement. */
 async function warmUp() {
   const room = buildRoom(scene, { theme: 'crypt', type: 'shrine', seed: 1, doors: [{ id: 'a', type: 'combat' }], floorIndex: 0, rig });
-  const g = foes.ghoul;
+  const g = foes['ghoul#0'];
   g.root.visible = true;
   g.root.position.set(0.5, 0, 3);
   placeHero(V(0, 0, 4), 0);
@@ -180,6 +184,7 @@ function clearWorld() {
   G.camp = null;
   for (const f of Object.values(foes)) f.root.visible = false;
   G.foe = null;
+  G.pack = [];
   fx.clear();
 }
 
@@ -340,21 +345,27 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
   keyTarget = 75;
   sfx.drone(run.floorIndex === 2 ? 'boss' : 'crypt');
 
-  // La créature de la salle.
-  let foe = null;
-  if (node.enemy && !node.cleared) {
-    foe = await loadFoe(node.enemy);
-    const def = ENEMIES[node.enemy];
+  // Les créatures de la salle (1 à 3).
+  const pack = node.enemy && !node.cleared ? node.pack ?? [node.enemy] : [];
+  const seen = {};
+  G.pack = [];
+  for (const [k, id] of pack.entries()) {
+    const m = ENEMIES[id].model;
+    const foe = await loadFoe(id, (seen[m] = (seen[m] ?? -1) + 1));
+    const def = ENEMIES[id];
     foe.root.visible = true;
-    foe.root.position.copy(G.room.foeSpots[0]);
+    foe.root.position.copy(G.room.foeSpots[k]);
     if (def.boss) foe.root.position.z -= 0.6;
     foe.root.rotation.y = 0;
     foe.root.scale.setScalar(def.scale ?? 1);
     foe.lean = 0;
     foe.push = 0;
-    foe.play('idle', 0);
+    foe.enemyId = id;
+    foe.play('idle', 0, Math.random() * 2);
     foe.update(0);
+    G.pack.push(foe);
   }
+  const foe = G.pack[0] ?? null;
   G.foe = foe;
 
   const start = V(G.room.heroStart.x, 0, G.room.heroStart.z + 1.3);
@@ -365,6 +376,7 @@ async function enterRoom({ newFloor = false, fromSave = false } = {}) {
     input,
     room: G.room,
     foe,
+    foes: G.pack,
     cleared: node.cleared,
     foeRange: node.type === 'boss' ? 3.4 : 2.7,
     on: {
@@ -467,7 +479,9 @@ function backToExplore(cleared) {
 function startCombat() {
   const run = G.run;
   const node = run.floor.nodes[run.at];
-  const def = enemyScaled(node.enemy, run.floorIndex, G.profile.cycle);
+  for (const d of G.room.doors) d.label.visible = false;
+  const defs = G.pack.map((ch) => enemyScaled(ch.enemyId, run.floorIndex, G.profile.cycle, G.pack.length));
+  const def = defs[0];
   G.state = 'combat';
   ui.dungeonHud(run, G.profile, false);
   ui.tip('');
@@ -479,8 +493,8 @@ function startCombat() {
     fx,
     ui,
     hero,
-    foe: G.foe,
-    def,
+    foes: G.pack.map((ch, k) => ({ ch, def: defs[k] })),
+    glow: textures().glow,
     stats: heroStats(G.profile, run.skills),
     skills: run.skills,
     hp: run.hp,
@@ -493,6 +507,21 @@ function startCombat() {
   });
   G.combat.start();
 }
+// Viser une autre créature : toucher son corps pendant le choix d’action.
+stage.addEventListener('pointerdown', (e) => {
+  const c = G.combat;
+  if (!c || c.mode !== 'choose' || c.list.length < 2 || e.target.closest('button')) return;
+  const r = stage.getBoundingClientRect();
+  let best = -1;
+  let bd = 80;
+  c.list.forEach((f, i) => {
+    if (f.dead || (i !== c.cur && f.ehp <= 0)) return;
+    const p = engine.project(f.ch.pos('Spine02'));
+    const d = Math.hypot(p.x - (e.clientX - r.left), p.y - (e.clientY - r.top));
+    if (d < bd) (bd = d), (best = i);
+  });
+  if (best >= 0) c.setTarget(best);
+});
 input.onGesture = (g, t, lag) => (G.combat && G.state === 'combat' ? G.combat.gesture(g, t, lag) : false);
 
 async function endCombat({ won, hp, perfects }) {
@@ -540,6 +569,7 @@ async function endCombat({ won, hp, perfects }) {
     persist();
   }
   G.state = 'explore';
+  for (const d of G.room.doors) d.label.visible = true;
   ui.dungeonHud(G.run, G.profile);
   keyTarget = 75;
   G.explore.follow();
@@ -617,12 +647,12 @@ function step(dt) {
   }
 
   hero.update(sdt);
-  if (G.foe) {
-    G.foe.update(sdt);
-    if (G.foe.weapon) swingPendulum(G.foe.weapon, sdt, G.foe.pend);
+  for (const f of G.pack ?? []) {
+    f.update(sdt);
+    if (f.weapon) swingPendulum(f.weapon, sdt, f.pend);
+    f.root.updateMatrixWorld(true);
   }
   hero.root.updateMatrixWorld(true);
-  G.foe?.root.updateMatrixWorld(true);
   cape.update(sdt);
   fx.update(sdt);
   G.room?.update(dt, time, hero.root.position);
@@ -694,8 +724,8 @@ if (G.bot) {
     if (G.state === 'title') {
       const st = params.get('start');
       if (st) {
-        const [f, t] = st.split(':');
-        G.goto(+f, t);
+        const [f, t, p] = st.split(':');
+        G.goto(+f, t, 7, p ? p.split('-') : null);
         G.state = 'loading';
       } else $('start').click();
     }
@@ -704,7 +734,7 @@ if (G.bot) {
 
 if (TEST) {
   // Aide aux tests : aller directement dans une salle d’un étage donné.
-  G.goto = async (floorIndex, type, seed = 7) => {
+  G.goto = async (floorIndex, type, seed = 7, pack = null) => {
     ui.closePanel();
     ui.show('title', false);
     ui.show('camp', false);
@@ -712,6 +742,7 @@ if (TEST) {
     while (run.floorIndex < floorIndex) run = Run.descend(run);
     const node = Object.values(run.floor.nodes).find((n) => n.type === type);
     if (!node) return false;
+    if (pack) node.pack = pack;
     run = { ...run, at: node.id };
     G.run = run;
     await enterRoom({ fromSave: true });

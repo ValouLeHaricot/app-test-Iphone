@@ -41,6 +41,12 @@ export class Combat {
    */
   constructor(ctx) {
     Object.assign(this, ctx);
+    // Un combat oppose le héros à 1, 2 ou 3 créatures.
+    const foes = ctx.foes ?? [{ ch: ctx.foe, def: ctx.def }];
+    this.list = foes.map((f) => ({ ch: f.ch, def: f.def, ehp: f.def.maxHp, emax: f.def.maxHp, poison: 0, burn: 0, stun: false, phase2: false, lastFoe: '', dead: false, g: f.ch.root.position.clone().setY(0) }));
+    this.cur = 0;
+    this.foe = this.list[0].ch;
+    this.def = this.list[0].def;
     const d = this.def;
     this.s = {
       hp: ctx.hp,
@@ -65,22 +71,61 @@ export class Combat {
     this.slow = 0;
     this.timeScale = 1;
     this.dir = V();
-    this.size = d.boss ? 1.3 : d.id === 'jailer' ? 1.18 : 1;
-    // Centre du combat : la créature est au fond, le héros devant.
+    const sizeOf = (def) => (def.boss ? 1.3 : def.id === 'jailer' ? 1.18 : 1);
+    this.size = sizeOf(d);
+    this.zoom = this.list.length > 1 ? 1.25 : 1;
+    // Centre du combat : la créature principale est au fond, le héros devant.
     this.c = this.foe.root.position.clone().sub(V(0.5, 0, -1.2).multiplyScalar(this.size));
     this.c.y = 0;
     this.h = V(-0.5, 0, 0.95).multiplyScalar(this.size).add(this.c);
-    this.g = V(0.5, 0, -1.2).multiplyScalar(this.size).add(this.c);
+    this.list[0].g = V(0.5, 0, -1.2).multiplyScalar(this.size).add(this.c);
+    this.g = this.list[0].g;
     this.off = V();
     this.offT = V();
+    // Marque au sol sous la créature visée (combat de groupe).
+    this.marker = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: ctx.glow, color: new THREE.Color(1.4, 0.12, 0.05), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.marker.rotation.x = -Math.PI / 2;
+    this.marker.position.y = 0.04;
+    this.engine.scene.add(this.marker);
     this.ui.bindCombat(this);
+  }
+
+  // ————— Groupe —————
+  static FIELDS = ['ehp', 'emax', 'poison', 'burn', 'stun', 'phase2', 'lastFoe'];
+  /** Change la créature « courante » (visée par le héros ou qui attaque). */
+  bind(i) {
+    const s = this.s;
+    const a = this.list[this.cur];
+    for (const k of Combat.FIELDS) a[k] = s[k];
+    const b = this.list[i];
+    for (const k of Combat.FIELDS) s[k] = b[k];
+    this.cur = i;
+    this.foe = b.ch;
+    this.def = b.def;
+    this.g = b.g;
+    this.size = b.def.boss ? 1.3 : b.def.id === 'jailer' ? 1.18 : 1;
+  }
+  alive() {
+    return this.list.map((f, i) => i).filter((i) => (i === this.cur ? this.s.ehp > 0 : !this.list[i].dead && this.list[i].ehp > 0));
+  }
+  markDead() {
+    this.list[this.cur].dead = true;
+  }
+  /** Le joueur touche une créature pour la viser (pendant le choix d’action). */
+  setTarget(i) {
+    if (this.mode !== 'choose' || i === this.cur || !this.alive().includes(i)) return false;
+    this.bind(i);
+    this.bars();
+    sfx.ui?.();
+    return true;
   }
 
   // ————— Outils —————
   shot(name, speed = 2.6) {
     const t = SHOTS[name];
     const k = this.size;
-    const p = V(t[0], t[1], t[2]).multiplyScalar(k).add(this.c);
+    const z = name === 'final' || name === 'scream' ? 1 : this.zoom;
+    const p = V(t[0], t[1], t[2]).multiplyScalar(k * z).add(this.c);
     const l = V(t[3], t[4] * (k > 1 ? 1.15 : 1), t[5]).multiplyScalar(k).add(this.c);
     this.engine.shot(p, l, t[6], speed);
   }
@@ -160,7 +205,8 @@ export class Combat {
     this.engine.flash = Math.min(1.5, k);
   }
   bars() {
-    this.ui.combatBars(this.s, this.def, this.skills);
+    const n = this.alive().length;
+    this.ui.combatBars(this.s, n > 1 ? { ...this.def, name: `${this.def.name} (+${n - 1})` } : this.def, this.skills);
   }
 
   // ————— Déroulé —————
@@ -181,6 +227,11 @@ export class Combat {
       if (r.done) this.co = null;
     }
     if (this.cue) this.ui.ringFollow(this.cue, this.cue.who.pos(this.cue.bone));
+    const showMark = this.list.length > 1 && this.mode === 'choose';
+    this.marker.material.opacity += ((showMark ? 0.8 : 0) - this.marker.material.opacity) * Math.min(1, dt * 8);
+    this.marker.position.x = this.foe.root.position.x;
+    this.marker.position.z = this.foe.root.position.z;
+    this.marker.scale.setScalar(this.size * (1 + Math.sin(performance.now() / 250) * 0.06));
     // Jeu automatique (tests) : geste parfait au bon moment.
     if (this.auto && this.cue && !this.cue.res && this.cue.t >= this.cue.T + (this.auto.offset ?? 0)) {
       const g = this.auto.wrong ? GESTURES.find((x) => x !== this.cue.g) : this.cue.g;
@@ -198,26 +249,29 @@ export class Combat {
     this.shot('wide');
     const dur = Math.max(0.35, this.hero.root.position.distanceTo(this.h) / 2.6);
     this.foe.root.rotation.y = this.gr;
+    for (const f of this.list.slice(1)) f.ch.root.rotation.y = Math.atan2(this.h.x - f.g.x, this.h.z - f.g.z);
     yield* this.run(this.hero, this.h, dur, 'run', face);
     this.hero.play('idle', 0.2);
     this.shot('scream', 4.5);
     const cry = this.foe.has('scream') ? 'scream' : 'hit';
     this.foe.play(cry, 0.15, cry === 'scream' ? (d.id === 'ghoul' ? 0.35 : 0.2) : 0);
     if (this.foe.act[cry]) this.foe.act[cry].timeScale = 1.25;
+    for (const f of this.list.slice(1)) f.ch.play(f.ch.has('scream') ? 'scream' : 'idle', 0.2, 0.3);
     yield* wait(0.35);
     if (d.id === 'skeleton') sfx.rattle();
     else sfx.scream(d.boss ? 0.6 : d.id === 'jailer' ? 0.75 : 1);
     this.engine.shake = 0.07;
-    this.ui.msg(d.cry, 'foe', 1.4);
+    this.ui.msg(this.list.length > 1 ? `${this.list.length} ennemis !` : d.cry, 'foe', 1.4);
     let t = 0;
     const len = d.boss ? 1.9 : 1.1;
     while (t < len) {
       t += yield;
       if (t < 0.8) this.engine.shake = Math.max(this.engine.shake, d.boss ? 0.06 : 0.035);
     }
-    this.foe.play('idle', 0.3);
+    for (const f of this.list) f.ch.play('idle', 0.3);
     this.shot('wide', 3.2);
     this.ui.showCombatHud(true);
+    if (this.list.length > 1) this.ui.toast('Touche une créature pour la viser', 2.4);
     this.bars();
     yield* wait(0.55);
     this.choose();
@@ -408,11 +462,25 @@ export class Combat {
     }
     this.ui.seq(null);
     if (dead) {
-      yield* wait(0.25);
-      this.hero.play('stand', 0.4);
-      this.shot('win', 1.7);
-      yield* wait(2.1);
-      this.finish(true);
+      this.markDead();
+      const rest = this.alive();
+      if (!rest.length) {
+        yield* wait(0.25);
+        this.hero.play('stand', 0.4);
+        this.shot('win', 1.7);
+        yield* wait(2.1);
+        this.finish(true);
+        return;
+      }
+      // D’autres créatures restent : le héros recule et elles attaquent.
+      yield* wait(0.5);
+      this.shot('wide', 3);
+      yield* this.hop(this.hero, this.h, 0.42, 0.2, 'dodge', 0.35);
+      this.hero.play('idle', 0.2);
+      this.bind(rest[0]);
+      this.bars();
+      yield* wait(0.2);
+      yield* this.foeTurn();
       return;
     }
     this.shot('wide', 3);
@@ -477,7 +545,30 @@ export class Combat {
     return opts[Math.floor(this.rng.next() * opts.length)];
   }
 
+  /** Tour ennemi : chaque créature vivante attaque à son tour. */
   *foeTurn() {
+    const target = this.cur;
+    const order = this.alive().sort((a, b) => (a === target ? -1 : b === target ? 1 : a - b));
+    for (const i of order) {
+      if (this.list[i].dead) continue;
+      this.bind(i);
+      this.bars();
+      const r = yield* this.foeAttack();
+      if (r === 'hero') return;
+      if (r === 'dead') this.markDead();
+      if (!this.alive().length) {
+        this.shot('win', 1.7);
+        yield* wait(2);
+        this.finish(true);
+        return;
+      }
+    }
+    const rest = this.alive();
+    this.bind(rest.includes(target) ? target : rest[0]);
+    this.choose();
+  }
+
+  *foeAttack() {
     const s = this.s;
     const d = this.def;
     // Poison et brûlure au début du tour ennemi.
@@ -493,10 +584,8 @@ export class Combat {
       if (s.ehp <= 0) {
         this.foe.play('death', 0.08, 0.1);
         sfx.growl();
-        this.shot('win', 1.7);
-        yield* wait(2);
-        this.finish(true);
-        return;
+        yield* wait(0.8);
+        return 'dead';
       }
     }
     if (d.boss && !s.phase2 && s.ehp < s.emax * 0.5) {
@@ -515,8 +604,7 @@ export class Combat {
       this.ui.msg(`${d.name} est étourdi`, 'perfect', 1.2);
       this.foe.imp(3, 0, 2);
       yield* wait(1.2);
-      this.choose();
-      return;
+      return 'ok';
     }
     const id = this.pickFoeAttack();
     const A = ENEMY_ATTACKS[id];
@@ -633,7 +721,7 @@ export class Combat {
     if (s.hp <= 0) {
       this.ui.seq(null);
       yield* this.heroDeath();
-      return;
+      return 'hero';
     }
     let c = 0;
     while (c < 0.4) {
@@ -645,17 +733,15 @@ export class Combat {
     this.ui.seq(null);
     if (s.ehp <= 0) {
       this.foe.play('death', 0.08, 0.1);
-      this.shot('win', 1.7);
-      yield* wait(2);
-      this.finish(true);
-      return;
+      yield* wait(1);
+      return 'dead';
     }
     this.shot('wide', 3);
     this.hero.play('idle', 0.25);
     this.hero.root.position.copy(this.h);
     yield* this.hop(this.foe, this.g, 0.45, 0.28 / this.size, 'idle');
     yield* wait(0.15);
-    this.choose();
+    return 'ok';
   }
 
   foeHits(g, dmg, heavyBlow) {
@@ -740,6 +826,7 @@ export class Combat {
   }
 
   finish(won) {
+    this.engine.scene.remove(this.marker);
     this.mode = 'end';
     this.cue = null;
     this.ui.ring(null);

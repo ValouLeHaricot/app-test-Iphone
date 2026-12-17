@@ -2,6 +2,7 @@
 // et une couche procédurale (respiration, recul aux coups, tics, inclinaison).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { clamp } from '../core/util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -54,14 +55,24 @@ function makeStandClip(walk) {
  * @param {string} name  nom du fichier (hero, ghoul, skeleton, jailer, king)
  * @param {object} opt   { tics: bool, breathe: fréquence }
  */
+const cache = {};
+/** Fichiers d’un modèle, chargés une seule fois même pour plusieurs créatures. */
+function assets(name) {
+  return (cache[name] ??= Promise.all([loader.loadAsync(url(`${name}.glb`)), loadTex(`${name}_base.jpg`, true), loadTex(`${name}_normal.jpg`), loadTex(`${name}_mr.jpg`)]).then(([gltf, baseMap, normalMap, mr]) => ({
+    gltf,
+    tex: { map: baseMap, normalMap, metalnessMap: mr, roughnessMap: mr },
+    users: 0,
+    clips: null,
+  })));
+}
+
 export async function loadCharacter(scene, name, opt = {}) {
-  const [gltf, baseMap, normalMap, mr] = await Promise.all([
-    loader.loadAsync(url(`${name}.glb`)),
-    loadTex(`${name}_base.jpg`, true),
-    loadTex(`${name}_normal.jpg`),
-    loadTex(`${name}_mr.jpg`),
-  ]);
-  const mat = new THREE.MeshStandardMaterial({ map: baseMap, normalMap, metalnessMap: mr, roughnessMap: mr, metalness: 1, roughness: 1, envMapIntensity: 1.5 });
+  const A = await assets(name);
+  // Chaque créature reçoit sa copie (os et maillage) ; l’original reste intact.
+  A.users++;
+  const src = cloneSkinned(A.gltf.scene);
+  const gltf = { scene: src, animations: A.gltf.animations };
+  const mat = new THREE.MeshStandardMaterial({ ...A.tex, metalness: 1, roughness: 1, envMapIntensity: 1.5 });
   const root = new THREE.Group();
   root.add(gltf.scene);
   scene.add(root);
@@ -69,6 +80,7 @@ export async function loadCharacter(scene, name, opt = {}) {
   gltf.scene.traverse((o) => {
     if (o.isSkinnedMesh) {
       mesh = o;
+      o.geometry = o.geometry.clone(); // les poings serrés déforment le maillage
       o.material = mat;
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false;
@@ -83,15 +95,15 @@ export async function loadCharacter(scene, name, opt = {}) {
   const armQi = armQ.clone().invert();
   const mixer = new THREE.AnimationMixer(gltf.scene);
   const act = {};
-  const clips = gltf.animations.slice();
-  const walk = clips.find((c) => c.name === 'walk');
-  if (walk && !clips.find((c) => c.name === 'stand')) clips.push(makeStandClip(walk));
-
-  for (const clip of clips) {
-    // Le déplacement au sol est géré par le jeu : on retire la translation
-    // horizontale des hanches (sauf pour les chutes).
-    const tr = clip.tracks.find((t) => /^Hips\.position/.test(t.name));
-    if (tr) {
+  if (!A.clips) {
+    const clips = gltf.animations.slice();
+    const walk = clips.find((c) => c.name === 'walk');
+    if (walk && !clips.find((c) => c.name === 'stand')) clips.push(makeStandClip(walk));
+    for (const clip of clips) {
+      // Le déplacement au sol est géré par le jeu : on retire la translation
+      // horizontale des hanches (sauf pour les chutes).
+      const tr = clip.tracks.find((t) => /^Hips\.position/.test(t.name));
+      if (!tr) continue;
       const p = V();
       const first = V();
       for (let i = 0; i < tr.values.length; i += 3) {
@@ -104,6 +116,9 @@ export async function loadCharacter(scene, name, opt = {}) {
         p.applyQuaternion(armQi).toArray(tr.values, i);
       }
     }
+    A.clips = clips;
+  }
+  for (const clip of A.clips) {
     const a = mixer.clipAction(clip);
     a.play();
     a.setEffectiveWeight(0);

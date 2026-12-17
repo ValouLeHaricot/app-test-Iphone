@@ -89,9 +89,20 @@ export function generateFloor(floorIndex, seed) {
   // nécessaire : un chemin calme reste un choix stratégique.
 
   for (const n of Object.values(nodes)) {
-    if (n.type === 'combat') n.enemy = rng.weighted(def.enemies);
-    else if (n.type === 'elite') n.enemy = def.elite;
-    else if (n.type === 'boss') n.enemy = def.boss;
+    if (n.type === 'combat') {
+      n.enemy = rng.weighted(def.enemies);
+      // Groupes : seul dans la première salle, puis jusqu’à 2 ou 3 créatures.
+      const max = n.layer <= 1 ? 1 : def.pack ?? 2;
+      const size = 1 + (rng.chance(0.55) ? 1 : 0) + (max > 2 && rng.chance(0.3) ? 1 : 0);
+      n.pack = [n.enemy];
+      while (n.pack.length < Math.min(max, size)) n.pack.push(rng.weighted(def.enemies));
+    } else if (n.type === 'elite') {
+      n.enemy = def.elite;
+      n.pack = rng.chance(0.5) ? [def.elite, 'skeleton'] : [def.elite];
+    } else if (n.type === 'boss') {
+      n.enemy = def.boss;
+      n.pack = [def.boss];
+    }
   }
 
   return { index: floorIndex, name: def.name, theme: def.theme, layers: layers.map((l) => l.map((n) => n.id)), nodes, start: layers[0][0].id };

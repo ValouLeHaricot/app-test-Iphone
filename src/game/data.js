@@ -161,7 +161,7 @@ export const SKILLS = {
 /** Structure des étages. */
 export const FLOORS = [
   { name: 'Les Cryptes', theme: 'crypt', layers: 5, enemies: [['ghoul', 3], ['skeleton', 1]], elite: null },
-  { name: 'Les Prisons', theme: 'prison', layers: 6, enemies: [['skeleton', 2], ['ghoul', 1]], elite: 'jailer' },
+  { name: 'Les Prisons', theme: 'prison', layers: 6, enemies: [['skeleton', 2], ['ghoul', 1]], elite: 'jailer', pack: 3 },
   { name: 'La Salle du Trône', theme: 'throne', layers: 4, enemies: [['skeleton', 1], ['ghoul', 1]], elite: 'jailer', boss: 'king' },
 ];
 

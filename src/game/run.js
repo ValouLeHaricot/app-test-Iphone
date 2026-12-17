@@ -59,10 +59,11 @@ function markCleared(run) {
 export function winCombat(run, profile, { hp, perfects = 0 } = {}) {
   const node = run.floor.nodes[run.at];
   const rng = runRng(run);
-  const gold = goldFor(node.enemy, run.floorIndex, rng);
+  const pack = node.pack ?? [node.enemy];
+  const gold = pack.reduce((g, id) => g + goldFor(id, run.floorIndex, rng), 0);
   const regen = 8 * (run.skills.regen ?? 0);
   const maxHp = heroStats(profile, run.skills).maxHp;
-  let next = markCleared({ ...run, hp: Math.min(maxHp, (hp ?? run.hp) + regen), gold: run.gold + gold, kills: run.kills + 1, perfects: run.perfects + perfects, rngStep: run.rngStep + 1 });
+  let next = markCleared({ ...run, hp: Math.min(maxHp, (hp ?? run.hp) + regen), gold: run.gold + gold, kills: run.kills + pack.length, perfects: run.perfects + perfects, rngStep: run.rngStep + 1 });
   return { run: next, profile: { ...profile, gold: profile.gold + gold }, gold, regen };
 }
 

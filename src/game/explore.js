@@ -87,18 +87,18 @@ export class Explore {
     }
     this.follow();
 
-    // La créature regarde le héros et attaque s’il s’approche.
-    const foe = this.foe;
-    if (foe && !this.cleared) {
-      const d = V().subVectors(p, foe.root.position);
-      foe.root.rotation.y += angleDelta(foe.root.rotation.y, Math.atan2(d.x, d.z)) * Math.min(1, dt * 3);
-      if (d.setY(0).length() < (this.foeRange ?? 2.7)) {
-        this.busy = true;
-        this.setHint('');
-        this.on.foe();
-        return;
+    // Les créatures regardent le héros et attaquent s’il s’approche.
+    if (!this.cleared)
+      for (const foe of this.foes ?? (this.foe ? [this.foe] : [])) {
+        const d = V().subVectors(p, foe.root.position);
+        foe.root.rotation.y += angleDelta(foe.root.rotation.y, Math.atan2(d.x, d.z)) * Math.min(1, dt * 3);
+        if (d.setY(0).length() < (this.foeRange ?? 2.7)) {
+          this.busy = true;
+          this.setHint('');
+          this.on.foe();
+          return;
+        }
       }
-    }
     this.checkProps(p);
   }
 
@@ -107,7 +107,7 @@ export class Explore {
     p.x = clamp(p.x, B.x0, B.x1);
     p.z = clamp(p.z, B.z0, B.z1);
     const obs = this.room.obstacles.slice();
-    if (this.foe && this.cleared && this.foe.root.visible) obs.push([this.foe.root.position.x, this.foe.root.position.z, 0.6]);
+    if (this.cleared) for (const f of this.foes ?? []) if (f.root.visible) obs.push([f.root.position.x, f.root.position.z, 0.55]);
     for (const [x, z, r] of obs) {
       const dx = p.x - x;
       const dz = p.z - z;

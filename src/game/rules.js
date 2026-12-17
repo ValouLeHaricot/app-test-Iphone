@@ -73,11 +73,14 @@ export function damageTaken({ dmg, result, stats, guard = false }) {
 }
 
 /** Multiplicateurs d’un ennemi selon l’étage et le cycle (nouvelle partie +). */
-export function enemyScaled(enemyId, floorIndex, cycle = 0) {
+export function enemyScaled(enemyId, floorIndex, cycle = 0, packSize = 1) {
   const e = ENEMIES[enemyId];
   const f = 1 + 0.22 * floorIndex + 0.35 * cycle;
   const fd = 1 + 0.15 * floorIndex + 0.25 * cycle;
-  return { ...e, id: enemyId, maxHp: Math.round(e.hp * (e.boss ? 1 + 0.35 * cycle : f)), dmgMul: e.dmg * (e.boss ? 1 + 0.25 * cycle : fd) };
+  // En groupe, chaque créature est plus fragile et frappe moins fort.
+  const ph = packSize > 1 ? 0.62 + 0.13 * (3 - packSize) : 1;
+  const pd = packSize > 1 ? 0.68 + 0.1 * (3 - packSize) : 1;
+  return { ...e, id: enemyId, maxHp: Math.round(e.hp * (e.boss ? 1 + 0.35 * cycle : f) * ph), dmgMul: e.dmg * (e.boss ? 1 + 0.25 * cycle : fd) * pd };
 }
 
 export function goldFor(enemyId, floorIndex, rng) {
